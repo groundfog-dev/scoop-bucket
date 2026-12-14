@@ -65,8 +65,11 @@ jobs:
           Join-Path (Resolve-Path ~).Path 'scoop\shims' >> $env:GITHUB_PATH
       - name: Install groundfog from this bucket
         run: |
-          scoop bucket add groundfog $env:GITHUB_WORKSPACE
+          # scoop bucket add takes a Git URL, not a Windows path.
+          scoop bucket add groundfog ([uri]$env:GITHUB_WORKSPACE).AbsoluteUri
+          if (-not (scoop bucket list | Where-Object Name -eq 'groundfog')) { throw 'bucket not added' }
           scoop install groundfog/groundfog
+          if ($LASTEXITCODE) { throw "scoop install failed: $LASTEXITCODE" }
           $want = (Get-Content bucket/groundfog.json | ConvertFrom-Json).version
           $got = groundfog version
           "groundfog version: $got"
