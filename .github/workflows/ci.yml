@@ -3,8 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - 'main'
-      - 'master'
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -28,17 +27,52 @@ jobs:
           # Need at least 2 commits to properly gather changed files for linting
           fetch-depth: 2
           path: 'my_bucket'
+          persist-credentials: false
       - name: Checkout Scoop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ScoopInstaller/Scoop
           path: 'scoop_core'
-      - name: Install and cache test dependencies
-        uses: potatoqualitee/psmodulecache@9e4b63833c22c1768d648e115a9c849afdda22a5 # v6.3
-        with:
-          modules-to-cache: BuildHelpers, Pester
-          shell: ${{ matrix.shell }}
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module BuildHelpers -MinimumVersion 2.0.1 -Scope CurrentUser -Force
+          Install-Module Pester -MinimumVersion 5.2.0 -Scope CurrentUser -Force -SkipPublisherCheck
       - name: Run tests
         run: |
           $env:SCOOP_HOME="$(Convert-Path '.\scoop_core')"
           .\my_bucket\bin\test.ps1
+
+  install:
+    # The issue's "done when": scoop install groundfog works from this bucket,
+    # and autoupdate finds the hashes Excavator will need in SHA256SUMS.
+    name: Install
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Scoop
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install.ps1
+          .\install.ps1 -RunAsAdmin
+          Remove-Item install.ps1
+          Join-Path (Resolve-Path ~).Path 'scoop\shims' >> $env:GITHUB_PATH
+      - name: Install groundfog from this bucket
+        run: |
+          scoop bucket add groundfog $env:GITHUB_WORKSPACE
+          scoop install groundfog/groundfog
+          $want = (Get-Content bucket/groundfog.json | ConvertFrom-Json).version
+          $got = groundfog version
+          "groundfog version: $got"
+          if ($got -notmatch "v$([regex]::Escape($want))\b") { throw "want v$want, got $got" }
+      - name: Autoupdate reproduces the manifest
+        run: |
+          $env:SCOOP_HOME = Convert-Path (scoop prefix scoop)
+          & "$env:SCOOP_HOME\bin\checkver.ps1" -App groundfog -Dir bucket -ForceUpdate
+          git diff --exit-code -- bucket/groundfog.json

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-issue-config.json
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Scoop Community Support
-    url: https://github.com/ScoopInstaller/Scoop/discussions
-    about: Please ask Scoop related questions here.
+  - name: groundfog bugs and questions
+    url: https://github.com/groundfog-dev/groundfog/issues
+    about: Report problems with groundfog itself there; use this repository only for problems with the Scoop manifest.
